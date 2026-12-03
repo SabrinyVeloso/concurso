@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../server/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum ProgressStatus {
+  not_started
+  in_progress
+  completed
+  review
+}
+
+enum ActivityStatus {
+  pending
+  completed
+}
+
+enum StudySessionState {
+  running
+  paused
+  completed
+}
+
+enum Theme {
+  light
+  dark
+}
+
+model User {
+  id                 String                 @id @default(cuid()) @db.VarChar(191)
+  email              String                 @unique @db.VarChar(255)
+  passwordHash       String                 @db.VarChar(255)
+  createdAt          DateTime               @default(now()) @db.DateTime(3)
+  updatedAt          DateTime               @updatedAt @db.DateTime(3)
+  profile            Profile?
+  authSessions       AuthSession[]
+  passwordResets     PasswordResetToken[]
+  topicProgress      TopicProgress[]
+  activities         StudyActivity[]
+  studySessions      StudySession[]
+  questionResults    QuestionResult[]
+}
+
+model Profile {
+  userId               String   @id @db.VarChar(191)
+  displayName          String   @db.VarChar(100)
+  studyStartDate       DateTime @db.Date
+  studyEndDate         DateTime @db.Date
+  examDate             DateTime @db.Date
+  dailyGoalMinutes     Int      @default(180)
+  weeklyGoalMinutes    Int      @default(900)
+  studyDays            Json
+  theme                Theme    @default(light)
+  notificationsEnabled Boolean  @default(true)
+  createdAt            DateTime @default(now()) @db.DateTime(3)
+  updatedAt            DateTime @updatedAt @db.DateTime(3)
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Topic {
+  key             String           @id @db.VarChar(180)
+  subject         String           @db.VarChar(100)
+  category        String           @db.VarChar(180)
+  name            String           @db.VarChar(500)
+  description     String           @db.Text
+  sortOrder       Int              @unique
+  progress        TopicProgress[]
+  activities      StudyActivity[]
+  studySessions   StudySession[]
+  questionResults QuestionResult[]
+}
+
+model TopicProgress {
+  userId       String         @db.VarChar(191)
+  topicKey     String         @db.VarChar(180)
+  status       ProgressStatus @default(not_started)
+  notes        String         @default("") @db.Text
+  difficulty   Int?
+  lastReviewAt DateTime?      @db.Date
+  completedAt  DateTime?      @db.DateTime(3)
+  updatedAt    DateTime       @updatedAt @db.DateTime(3)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic        Topic          @relation(fields: [topicKey], references: [key], onUpdate: Cascade, onDelete: Restrict)
+
+  @@id([userId, topicKey])
+  @@index([topicKey])
+}
+
+model StudyActivity {
+  id             String         @id @default(uuid()) @db.Char(36)
+  userId         String         @db.VarChar(191)
+  topicKey       String         @db.VarChar(180)
+  plannedDate    DateTime       @db.Date
+  plannedMinutes Int
+  status         ActivityStatus @default(pending)
+  sortOrder      Int            @default(0)
+  note           String         @default("") @db.VarChar(2000)
+  completedAt    DateTime?      @db.DateTime(3)
+  createdAt      DateTime       @default(now()) @db.DateTime(3)
+  updatedAt      DateTime       @updatedAt @db.DateTime(3)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic          Topic          @relation(fields: [topicKey], references: [key], onUpdate: Cascade, onDelete: Restrict)
+
+  @@index([userId, plannedDate, sortOrder])
+  @@index([topicKey])
+}
+
+model StudySession {
+  id              String            @id @default(uuid()) @db.Char(36)
+  userId          String            @db.VarChar(191)
+  openUserId      String?           @unique @db.VarChar(191)
+  topicKey        String            @db.VarChar(180)
+  startedAt       DateTime          @default(now()) @db.DateTime(3)
+  resumedAt       DateTime?         @db.DateTime(3)
+  endedAt         DateTime?         @db.DateTime(3)
+  elapsedSeconds  Int               @default(0)
+  state           StudySessionState @default(running)
+  createdAt       DateTime          @default(now()) @db.DateTime(3)
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic           Topic             @relation(fields: [topicKey], references: [key], onUpdate: Cascade, onDelete: Restrict)
+
+  @@index([userId, startedAt])
+  @@index([topicKey])
+}
+
+model QuestionResult {
+  id             String   @id @default(uuid()) @db.Char(36)
+  userId         String   @db.VarChar(191)
+  studiedOn      DateTime @db.Date
+  topicKey       String   @db.VarChar(180)
+  source         String   @default("") @db.VarChar(500)
+  questionCount  Int
+  correctCount   Int
+  incorrectCount Int
+  notes          String   @default("") @db.Text
+  createdAt      DateTime @default(now()) @db.DateTime(3)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic          Topic    @relation(fields: [topicKey], references: [key], onUpdate: Cascade, onDelete: Restrict)
+
+  @@index([userId, studiedOn])
+  @@index([topicKey])
+}
+
+model AuthSession {
+  tokenHash String   @id @db.Char(64)
+  userId    String   @db.VarChar(191)
+  expiresAt DateTime @db.DateTime(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  tokenHash String    @id @db.Char(64)
+  userId    String    @db.VarChar(191)
+  expiresAt DateTime  @db.DateTime(3)
+  usedAt    DateTime? @db.DateTime(3)
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id          String   @id @default(uuid()) @db.Char(36)
+  identifier  String   @db.Char(64)
+  attemptedAt DateTime @default(now()) @db.DateTime(3)
+
+  @@index([identifier, attemptedAt])
+  @@index([attemptedAt])
+}
